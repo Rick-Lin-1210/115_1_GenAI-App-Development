@@ -1,0 +1,4 @@
+# 與第11週修訂版App相同的直接依賴；Streamlit Cloud依這個檔案安裝。
+streamlit==1.63.0
+openai==2.49.0
+python-dotenv==1.2.3

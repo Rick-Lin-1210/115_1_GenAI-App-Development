@@ -1,0 +1,7 @@
+# 金鑰與本機環境不推上GitHub
+.env
+.streamlit/secrets.toml
+.venv*/
+__pycache__/
+# 下載的問答紀錄可能含問題內容，自己決定要不要上傳
+kitchen_agent_record*.json
