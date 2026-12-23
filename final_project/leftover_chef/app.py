@@ -1,7 +1,7 @@
 # 剩食料理小幫手｜期末專題（Agent＋RAG）
 # 起點：第11週修訂版App的檢索函式＋第14週精簡版的Agent迴圈。
 # 兩個工具：search_kitchen（RAG檢索食譜與保存手冊）、make_shopping_list（程式依CSV換算採買清單）。
-# 每題：①問模型 ②檢查與擋下 ③執行工具 ④結果交回模型；最多5輪、查詢3次、清單1次。
+# 每題：①問模型 ②檢查與擋下 ③執行工具 ④結果交回模型；最多5輪、查詢3次、清單3次。
 # 啟動：在本資料夾執行  python -m streamlit run app.py
 # 費用：按「送出」才呼叫API；每題最多3次Embedding＋5次Responses；每個session最多40次請求。
 
@@ -13,7 +13,8 @@ from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
-from openai import APIError, OpenAI
+from openai import (APIConnectionError, APIError, AuthenticationError, NotFoundError, OpenAI,
+                    RateLimitError)
 
 # 金鑰：部署時讀Streamlit Cloud的Secrets；本機讀本資料夾的.env（見read_setting）。
 APP_DIR = Path(__file__).resolve().parent
@@ -94,7 +95,7 @@ def load_chunks(folder):
     """讀folder裡每個.txt，依空白行切段，來源標成檔名。"""
     chunks = []
     for path in sorted(folder.glob("*.txt")):
-        chunks += split_chunks(path.read_text(encoding="utf-8"), path.name)
+        chunks += split_chunks(path.read_text(encoding="utf-8-sig"), path.name)
     return chunks
 
 
@@ -125,23 +126,26 @@ TOOLS = [
      },
      "strict": True},
     {"type": "function", "name": "make_shopping_list",
-     "description": "依用餐人數換算某道菜的食材份量，扣掉使用者已有的食材，產生採買清單，並附上那道食譜的原文與代號；不必另外先查食譜。",
+     "description": "依用餐人數換算某道菜的食材份量，扣掉使用者已有的食材，產生採買清單，並附上那道食譜的原文與代號；不必另外先查食譜。一次一道菜，多道菜就分次呼叫。使用者要的菜不在清單裡時，不要呼叫。",
      "parameters": {
          "type": "object",
          "properties": {
-             "recipe": {"type": "string", "enum": list(RECIPES), "description": "菜名"},
-             "servings": {"type": "integer", "description": "用餐人數，1至10"},
+             "dish": {"type": "string",
+                      "description": "使用者點名想做的那道菜，只填菜名（照使用者的用詞，例如麻婆豆腐），不要填整句話；沒有點名任何菜就填空字串"},
+             "recipe": {"type": "string", "enum": list(RECIPES), "description": "菜名。必須就是使用者要的那道菜，不可用相近的菜代替"},
+             "servings": {"type": "integer",
+                          "description": "使用者說的用餐人數，照實填；超過10也照填，不可改小（上限由程式檢查）"},
              "have": {"type": "array", "items": {"type": "string"},
                       "description": "使用者說家裡已經有的食材，沒有就給空list。"
                                      "同一種食材請改用這份清單裡的名稱：" + "、".join(INGREDIENTS)},
          },
-         "required": ["recipe", "servings", "have"],
+         "required": ["dish", "recipe", "servings", "have"],
          "additionalProperties": False,
      },
      "strict": True},
 ]
 SEARCH = {"top_k": 3, "min_score": 0.2}   # 和第11週App的預設相同
-WHOLE_UNITS = {"顆", "片", "塊", "盒", "包", "根"}   # 買不到零點幾個的單位，無條件進位
+WHOLE_UNITS = {"顆", "片", "塊", "盒", "包", "根", "瓣"}   # 買不到零點幾個的單位，無條件進位
 
 
 def register_source(chunk, record):
@@ -172,6 +176,13 @@ def search_kitchen(client, query, record, library):
     return {"results": results}
 
 
+def same_dish(dish, recipe):
+    """使用者點名的菜和要換算的食譜是不是同一道：空字串（沒點名），或其中一個名稱包含另一個
+    （例如「咖哩」對「咖哩雞」）。「麻婆豆腐」對「味噌豆腐湯」不算。"""
+    dish = dish.strip()
+    return not dish or (len(dish) >= 2 and (dish in recipe or recipe in dish))
+
+
 def make_shopping_list(recipe, servings, have, record, library):
     """採買清單工具：0次API。份量由程式換算，不讓模型算。
     份量＝原份量×人數÷原人數；WHOLE_UNITS進位成整數，其他單位保留小數1位。
@@ -188,15 +199,16 @@ def make_shopping_list(recipe, servings, have, record, library):
         need = math.ceil(need - 1e-9) if unit in WHOLE_UNITS else round(need, 1)
         item = {"食材": name, "份量": f"{need:g}{unit}"}
         (kept if name in owned else buy).append(item)
-    record["shopping"] = {"菜名": recipe, "人數": servings, "要買": buy, "已有": kept,
+    shopping = {"菜名": recipe, "人數": servings, "要買": buy, "已有": kept,
                           "對不上": sorted(owned - names)}
     chunk = next(c for c in library["chunks"] if c["text"].startswith(recipe + "（"))
-    return {"shopping_list": record["shopping"],
+    record["shopping"].append(shopping)
+    return {"shopping_list": shopping,
             "recipe_source": {"source_id": register_source(chunk, record), "text": chunk["text"]}}
 
 
 # ---------- 3. 迴圈規則：上限、擋下、檢查（第14週精簡版的寫法） ----------
-LIMITS = {"turns": 5, "search_kitchen": 3, "make_shopping_list": 1}   # 最後一輪只能回答
+LIMITS = {"turns": 5, "search_kitchen": 3, "make_shopping_list": 3}   # 最後一輪只能回答
 
 
 def stop_reason(used, tool_name, is_repeat):
@@ -211,7 +223,10 @@ def stop_reason(used, tool_name, is_repeat):
 INSTRUCTIONS = """你是租屋學生的剩食料理小幫手，用繁體中文回答。
 食譜和食材保存方式只能用search_kitchen查；查到的段落有代號r1、r2…。第一次沒查到可以換字句再查；問題同時問做法和保存時，分開查。不必用滿次數。
 問到能放多久、能不能吃、怎麼保存，一定要查保存手冊再回答，不可憑常識回答；手冊說要丟掉的，就直接請使用者丟掉。
-使用者問要買什麼、幾個人份時，用make_shopping_list；份量以工具結果為準，不要自己計算；source_ids填結果裡recipe_source的代號。
+使用者問要買什麼、幾個人份時，用make_shopping_list；份量以工具結果為準，不要自己計算；source_ids填結果裡recipe_source的代號。一次問多道菜，每道各呼叫一次。
+可換算清單的菜只有：""" + "、".join(RECIPES) + """。使用者要的菜不在其中（即使有相近的菜），不要呼叫make_shopping_list、不可拿別的菜代替，回insufficient並說明沒有收錄這道菜；同一題裡有收錄的菜照常處理，回answered並說明哪一道沒有收錄。
+呼叫make_shopping_list時，人數照使用者說的填，即使超過10人也不可改小或分批換算。
+回答裡不要提議或承諾你做不到的事，例如改查沒有收錄的菜。
 問題和料理、食材無關，就不要用工具，直接回insufficient，answer說明你只能回答料理與食材保存。
 只依查到的段落回答，source_ids填用到的代號；查不到答案就回insufficient，不可用背景知識補造食譜或天數。
 食譜有標示過敏原時，在回答裡一併提醒。
@@ -247,9 +262,12 @@ def check_call(call):
     if call.name == "search_kitchen" and set(arguments) == {"query"}:
         if isinstance(arguments["query"], str) and 1 <= len(arguments["query"].strip()) <= 50:
             return arguments
-    if call.name == "make_shopping_list" and set(arguments) == {"recipe", "servings", "have"}:
+    if call.name == "make_shopping_list" and set(arguments) == {"dish", "recipe", "servings", "have"}:
         recipe, servings, have = arguments["recipe"], arguments["servings"], arguments["have"]
-        if (isinstance(recipe, str) and recipe in RECIPES
+        if type(servings) is int and not 1 <= servings <= 10:
+            raise ValueError("採買清單只支援1到10人，請把人數改成10人以內再問一次。")
+        if (isinstance(arguments["dish"], str) and len(arguments["dish"]) <= 30
+                and isinstance(recipe, str) and recipe in RECIPES
                 and type(servings) is int and 1 <= servings <= 10
                 and isinstance(have, list) and len(have) <= 20
                 and all(isinstance(x, str) and 1 <= len(x.strip()) <= 20 for x in have)):
@@ -269,9 +287,22 @@ def check_answer(answer, record):
     return answer
 
 
+def api_error_message(exc):
+    """API錯誤一律換成固定的中文說明：API回傳的原文可能含部分金鑰，不能顯示或寫進紀錄。"""
+    if isinstance(exc, AuthenticationError):
+        return "OpenAI金鑰無效或已停用，請檢查OPENAI_API_KEY。"
+    if isinstance(exc, RateLimitError):
+        return "請求太頻繁或帳號額度不足，請稍後再試並檢查用量。"
+    if isinstance(exc, NotFoundError):
+        return "找不到指定的模型，請檢查OPENAI_MODEL與OPENAI_EMBEDDING_MODEL。"
+    if isinstance(exc, APIConnectionError):   # 逾時也屬於這類
+        return "連不上OpenAI或等待逾時，請稍後再試。"
+    return f"OpenAI服務回傳錯誤（{type(exc).__name__}），請稍後再試。"
+
+
 def new_record(question, model):
     """建立一題的空白紀錄。requests是Embedding＋Responses次數，失敗也算。"""
-    return {"question": question, "model": model, "steps": [], "sources": {}, "shopping": None,
+    return {"question": question, "model": model, "steps": [], "sources": {}, "shopping": [],
             "answer": None, "stop": None, "requests": 0, "error": None}
 
 
@@ -321,6 +352,8 @@ def run_agent(client, question, model, library):
                 done.add(action)
                 if call.name == "search_kitchen":
                     result = search_kitchen(client, arguments["query"], record, library)
+                elif not same_dish(arguments["dish"], arguments["recipe"]):
+                    result = {"error": "沒有收錄使用者要的這道菜，沒有產生清單；不可拿別的菜代替。"}
                 else:
                     result = make_shopping_list(arguments["recipe"], arguments["servings"],
                                                 arguments["have"], record, library)
@@ -333,7 +366,7 @@ def run_agent(client, question, model, library):
         else:
             raise ValueError("到達輪數上限仍沒有答案")
     except APIError as exc:
-        record["stop"], record["error"] = "api_error", f"{type(exc).__name__}：{exc}"
+        record["stop"], record["error"] = "api_error", api_error_message(exc)
     except (ValueError, KeyError, TypeError) as exc:
         record["stop"], record["error"] = "invalid", f"{type(exc).__name__}：{exc}"
     return record
@@ -355,6 +388,8 @@ def step_rows(record):
             text = "沒有完成"
         elif step["tool"] == "search_kitchen":
             text = "查到：" + ("、".join(r["source_id"] for r in result["results"]) or "沒有夠相近的段落")
+        elif "error" in result:
+            text = "沒有收錄這道菜，不產生清單"
         else:
             text = "產生採買清單"
         rows.append({"輪次": step["turn"], "工具": step["tool"],
@@ -418,8 +453,7 @@ if record is not None:
                 source = record["sources"][source_id]
                 with st.expander(f"{source_id}｜{source['source']}／第{source['chunk_id']}段"):
                     st.write(source["text"])
-    shopping = record["shopping"]
-    if shopping is not None:
+    for shopping in record["shopping"]:
         st.subheader(f"採買清單｜{shopping['菜名']}（{shopping['人數']}人份）")
         if shopping["要買"]:
             st.table(shopping["要買"])

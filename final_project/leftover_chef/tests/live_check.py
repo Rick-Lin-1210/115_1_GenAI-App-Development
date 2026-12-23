@@ -32,8 +32,8 @@ for item in json.loads((ROOT / "questions.json").read_text(encoding="utf-8")):
             print("  回答", record["answer"]["answer"])
             print("  引用", [record["sources"][i]["source"] + "#" + str(record["sources"][i]["chunk_id"])
                             for i in record["answer"]["source_ids"]])
-        if record["shopping"]:
-            print("  清單", json.dumps(record["shopping"], ensure_ascii=False))
+        for shopping in record["shopping"]:
+            print("  清單", json.dumps(shopping, ensure_ascii=False))
         if record["stop"] == "api_error":
             sys.exit("API失敗，停止")
 

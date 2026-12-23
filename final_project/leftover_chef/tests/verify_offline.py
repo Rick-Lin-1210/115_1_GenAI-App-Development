@@ -62,13 +62,13 @@ def ok(name):
     print("通過｜" + name)
 
 
-shop = call("make_shopping_list", recipe="番茄炒蛋", servings=3, have=["雞蛋", "鹽"])
+shop = call("make_shopping_list", dish="", recipe="番茄炒蛋", servings=3, have=["雞蛋", "鹽"])
 at = ask([call("search_kitchen", query="番茄炒蛋"), shop, answer()])
 record = at.session_state["record"]
 assert record["stop"] == "answered" and record["requests"] == 4
-assert record["shopping"]["要買"] == [{"食材": "番茄", "份量": "3顆"}, {"食材": "蔥", "份量": "2根"},
+assert record["shopping"][0]["要買"] == [{"食材": "番茄", "份量": "3顆"}, {"食材": "蔥", "份量": "2根"},
                                     {"食材": "糖", "份量": "7.5公克"}, {"食材": "油", "份量": "22.5毫升"}]
-assert [x["食材"] for x in record["shopping"]["已有"]] == ["雞蛋", "鹽"]
+assert [x["食材"] for x in record["shopping"][0]["已有"]] == ["雞蛋", "鹽"]
 ok("查食譜→換算清單→回答")
 
 at.run()
@@ -77,13 +77,38 @@ ok("畫面重跑不再送請求")
 
 for bad in [dict(recipe="佛跳牆", servings=2, have=[]), dict(recipe="番茄炒蛋", servings=11, have=[]),
             dict(recipe="番茄炒蛋", servings=True, have=[]), dict(recipe="番茄炒蛋", servings=2, have="鹽")]:
-    record = ask([call("make_shopping_list", **bad)]).session_state["record"]
-    assert record["stop"] == "invalid" and record["shopping"] is None
+    record = ask([call("make_shopping_list", dish="", **bad)]).session_state["record"]
+    assert record["stop"] == "invalid" and record["shopping"] == []
 ok("菜名、人數、型別不合格就停止，不執行工具")
 
 record = ask([shop, answer()]).session_state["record"]
 assert record["stop"] == "answered" and record["sources"]["r1"]["text"].startswith("番茄炒蛋")
 ok("沒先查食譜就算清單，回答仍有食譜來源可引用")
+
+two = [call("make_shopping_list", dish="", recipe=n, servings=2, have=[]) for n in ("番茄炒蛋", "咖哩雞")]
+record = ask(two + [answer(ids=["r1", "r2"])]).session_state["record"]
+assert record["stop"] == "answered" and [x["菜名"] for x in record["shopping"]] == ["番茄炒蛋", "咖哩雞"]
+ok("兩道菜產生兩張清單")
+
+record = ask([call("make_shopping_list", dish="", recipe="高麗菜炒肉片", servings=3, have=[]), answer()]).session_state["record"]
+assert {"食材": "蒜頭", "份量": "5瓣"} in record["shopping"][0]["要買"]
+ok("蒜頭無條件進位成整數")
+
+record = ask([call("make_shopping_list", dish="", recipe="咖哩雞", servings=20, have=[])]).session_state["record"]
+assert record["stop"] == "invalid" and "1到10人" in record["error"] and "{" not in record["error"]
+ok("超過10人顯示看得懂的訊息")
+
+request = httpx.Request("POST", "https://example.invalid")
+bad_key = openai.AuthenticationError("Incorrect API key provided: sk-proj-***WXYZ",
+                                     response=httpx.Response(401, request=request), body=None)
+record = ask([bad_key]).session_state["record"]
+assert "金鑰無效" in record["error"] and "sk-" not in json.dumps(record, ensure_ascii=False)
+ok("金鑰錯誤的訊息與紀錄不含金鑰片段")
+
+record = ask([call("make_shopping_list", dish="麻婆豆腐", recipe="味噌豆腐湯", servings=2, have=[]),
+              answer("insufficient", [])]).session_state["record"]
+assert record["shopping"] == [] and record["stop"] == "insufficient"
+ok("點名的菜沒收錄，不拿別的菜產生清單")
 
 same = lambda: call("search_kitchen", query="蛋")
 record = ask([same(), same(), answer()]).session_state["record"]
