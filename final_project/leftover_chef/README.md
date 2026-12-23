@@ -57,14 +57,14 @@ copy .env.example .env
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-在`.env`填入自己的`OPENAI_API_KEY`。
+在`.env`填入自己的`OPENAI_API_KEY`。開啟網頁後要先打開「啟用真實API」開關（預設關閉），按送出才會呼叫API。
 
 ### 部署到Streamlit Community Cloud
 
 1. 把本資料夾推上GitHub（確認沒有`.env`）。
 2. 在Streamlit Community Cloud建立App，Main file path填`final_project/leftover_chef/app.py`（依你的Repo結構調整）。
 3. 在Secrets照`.streamlit/secrets.example.toml`填寫。
-4. 用沒登入的瀏覽器視窗開網址問一題，再把網址填到本頁上方。
+4. 用沒登入的瀏覽器視窗開網址，打開「啟用真實API」問一題，再把網址填到本頁上方。
 
 ### 離線驗證（不需金鑰、不產生費用）
 
@@ -82,16 +82,19 @@ copy .env.example .env
 
 每題1～8次請求（最多3次Embedding＋5次Responses）；每個session最多40次請求。
 
-單價（2026-12-23查詢）：[gpt-5.4-mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini)每百萬token輸入US$0.75、輸出US$4.50。text-embedding-3-small的單價請到[官方價格頁](https://openai.com/api/pricing/)確認；本專題資料很少，Embedding費用遠小於Responses。
+單價（2026-12-23查詢）：[gpt-5.4-mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini)每百萬token輸入US$0.75、快取輸入US$0.075、輸出US$4.50；[text-embedding-3-small](https://developers.openai.com/api/docs/models/text-embedding-3-small)每百萬token US$0.02。
 
-下表的token數是**假設值**（實測只記了請求次數，沒有記token）：
+實測（2026-12-23，驗收題9題各跑1次、共23次請求，token數取自API回傳的usage）：
 
-| 情況 | 假設token（輸入／輸出） | 估計費用 |
-|---|---|---:|
-| 一般多步驟題（3次Responses） | 6,000／900 | 約US$0.009 |
-| 偏高的上限情境（5次Responses） | 15,000／2,500 | 約US$0.023 |
+| 項目 | token | 費用 |
+|---|---:|---:|
+| Responses輸入（未快取） | 15,296 | US$0.0115 |
+| Responses輸入（快取） | 8,704 | US$0.0007 |
+| Responses輸出 | 1,224 | US$0.0055 |
+| Embedding | 7,246 | US$0.0001 |
+| **合計（9題）** | | **約US$0.018** |
 
-依假設，全組300次請求約在US$1以內。實際以API回傳的usage與後台帳單為準。
+平均每題約US$0.002；完全沒有快取時約US$0.003。全組300次請求遠低於US$1。實際以後台帳單為準。
 
 ## 5 限制
 
@@ -100,5 +103,6 @@ copy .env.example .env
 - 採買清單的「已有」只比對名稱，不比數量。
 - 保存天數是示範用的保守數字，不代表官方標準。
 - 相似度門檻0.2不一定擋得掉不相關段落，靠模型規則回insufficient。
+- 「啟用真實API」開關只是避免誤送，任何訪客都能打開，不是存取控制。
 - 請求上限以session計算，重新整理就重算；要在OpenAI後台另設用量上限。
 - 程式只檢查引用代號是否真的查到過，不檢查回答內容是否正確。

@@ -40,12 +40,14 @@ def answer(status="answered", ids=("r1",)):
     return NS(status="completed", output=[], output_text=text)
 
 
-def ask(responses, question="測試問題", used=0, key="test-key"):
+def ask(responses, question="測試問題", used=0, key="test-key", live=True):
     script[:] = responses
     sent.clear()
     os.environ["OPENAI_API_KEY"] = key
     at = AppTest.from_file(APP, default_timeout=30).run()
     at.session_state["used"] = used
+    assert at.toggle[0].value is False   # 開關預設關閉
+    at.toggle[0].set_value(live)
     at.text_input[0].set_value(question)
     at.button[0].click().run()
     assert not at.exception, at.exception
@@ -135,4 +137,7 @@ for kwargs in [dict(used=33), dict(key=""), dict(question="   ")]:
     at = ask([], **kwargs)
     assert not sent and at.session_state["record"] is None
 ok("超過上限、缺金鑰、空白問題：0次請求")
+at = ask([], live=False)
+assert not sent and at.session_state["record"] is None and at.session_state["used"] == 0
+ok("未啟用真實API：按送出也是0次請求")
 print(f"共{passed}項通過")

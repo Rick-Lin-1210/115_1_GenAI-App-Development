@@ -16,6 +16,7 @@ records = []
 for item in json.loads((ROOT / "questions.json").read_text(encoding="utf-8")):
     for n in range(1, rounds + 1):
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
+        at.toggle[0].set_value(True)          # 啟用真實API
         at.text_input[0].set_value(item["question"])
         at.button[0].click().run()
         assert not at.exception, at.exception

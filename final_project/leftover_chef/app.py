@@ -3,7 +3,7 @@
 # 兩個工具：search_kitchen（RAG檢索食譜與保存手冊）、make_shopping_list（程式依CSV換算採買清單）。
 # 每題：①問模型 ②檢查與擋下 ③執行工具 ④結果交回模型；最多5輪、查詢3次、清單3次。
 # 啟動：在本資料夾執行  python -m streamlit run app.py
-# 費用：按「送出」才呼叫API；每題最多3次Embedding＋5次Responses；每個session最多40次請求。
+# 費用：打開「啟用真實API」並按「送出」才呼叫API；每題最多3次Embedding＋5次Responses；每個session最多40次請求。
 
 import csv
 import json
@@ -413,6 +413,11 @@ with st.expander(f"目前收錄的資料（共{len(library['chunks'])}段）"):
         st.write(f"{name}：{sum(item['source'] == name for item in library['chunks'])}段")
     st.write("可換算採買清單的菜色：" + "、".join(RECIPES))
 
+live = st.toggle("啟用真實API", key="live",
+                 help="預設關閉。打開後按送出才會呼叫OpenAI，使用這個App設定的金鑰並產生費用。")
+if not live:
+    st.info("真實API未啟用：按送出不會呼叫OpenAI，也不會產生費用。要查詢請先打開上面的開關。")
+
 with st.form("agent_form"):
     question = st.text_input("你的問題", placeholder="例如：3個人吃番茄炒蛋，家裡有雞蛋和鹽，還要買什麼？")
     submitted = st.form_submit_button("送出（最多3次Embedding＋5次Responses）")
@@ -425,6 +430,8 @@ if submitted:
         st.warning("請先輸入問題。")
     elif len(question.strip()) > 200:
         st.warning("問題請控制在200字以內。")
+    elif not live:
+        st.warning("請先打開「啟用真實API」再送出；這次沒有送出任何請求。")
     elif st.session_state.used + PER_QUESTION > MAX_REQUESTS:
         st.warning(f"這個session已送出{st.session_state.used}次請求，再一題可能超過{MAX_REQUESTS}次上限，不再送出。")
     elif not key:
