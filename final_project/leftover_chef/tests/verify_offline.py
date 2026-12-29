@@ -36,8 +36,9 @@ def call(name, **arguments):
     return NS(status="completed", output=[item], output_text="")
 
 
-def answer(status="answered", ids=("r1",)):
-    text = json.dumps({"status": status, "answer": "測試回答", "source_ids": list(ids)}, ensure_ascii=False)
+def answer(status="answered", ids=("r1",), can_generate=False):
+    text = json.dumps({"status": status, "answer": "測試回答", "source_ids": list(ids),
+                       "can_generate": can_generate}, ensure_ascii=False)
     return NS(status="completed", output=[], output_text=text)
 
 
@@ -209,4 +210,46 @@ submit(at).click().run()
 assert not at.exception, at.exception[0].message
 assert at.session_state["record"]["stop"] == "answered"
 ok("資料更新後，舊session會改用新資料")
+def generated(ok_=True, text="麻婆豆腐參考做法"):
+    return NS(status="completed", output=[], output_text=json.dumps({"ok": ok_, "recipe": text}, ensure_ascii=False))
+
+
+def gen_buttons(at):
+    return [b for b in at.button if b.label.startswith("用AI產生")]
+
+
+assert not gen_buttons(ask([answer("insufficient", [])]))
+ok("範圍外不顯示產生食譜按鈕")
+
+at = ask([answer("insufficient", [], can_generate=True)], question="麻婆豆腐怎麼做？")
+assert len(sent) == 1 and len(gen_buttons(at)) == 1 and not at.session_state["record"].get("generated")
+ok("沒收錄時只顯示按鈕，不自動產生")
+
+script[:] = [generated()]
+gen_buttons(at)[0].click().run()
+assert not at.exception and len(sent) == 2 and "tools" not in sent[-1] and at.session_state["used"] == 2
+assert at.session_state["record"]["generated"]["text"] == "麻婆豆腐參考做法" and not gen_buttons(at)
+assert at.session_state["record"]["sources"] == {} and any("沒有來源" in w.value for w in at.warning)
+at.run()
+assert len(sent) == 2 and at.session_state["used"] == 2
+ok("按下才產生1次，標示沒有來源，重跑不重送")
+
+for kwargs in ["off", "limit"]:
+    at = ask([answer("insufficient", [], can_generate=True)])
+    if kwargs == "off":
+        at.toggle[0].set_value(False)
+    else:
+        at.session_state["used"] = 40
+    gen_buttons(at)[0].click().run()
+    assert len(sent) == 1
+ok("開關關閉或達上限時，產生食譜0次請求")
+
+at = ask([answer("insufficient", [], can_generate=True)])
+script[:] = [generated(False, "")]
+gen_buttons(at)[0].click().run()
+assert any("不適合" in e.value for e in at.error)
+script[:] = [openai.APITimeoutError(request=httpx.Request("POST", "https://example.invalid"))]
+gen_buttons(at)[0].click().run()
+assert any("逾時" in e.value for e in at.error) and at.session_state["used"] == 3
+ok("拒絕產生或API失敗顯示訊息，不重試")
 print(f"共{passed}項通過")
