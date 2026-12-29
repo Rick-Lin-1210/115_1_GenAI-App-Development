@@ -1,5 +1,6 @@
 """離線驗證：用假的OpenAI回應跑App，不送出任何網路請求、不需要金鑰、不會產生費用。
 在leftover_chef資料夾執行：python -X utf8 tests/verify_offline.py"""
+import csv
 import json
 import os
 from pathlib import Path
@@ -40,6 +41,10 @@ def answer(status="answered", ids=("r1",)):
     return NS(status="completed", output=[], output_text=text)
 
 
+def submit(at):
+    return next(b for b in at.button if b.label.startswith("送出"))
+
+
 def ask(responses, question="測試問題", used=0, key="test-key", live=True):
     script[:] = responses
     sent.clear()
@@ -49,7 +54,7 @@ def ask(responses, question="測試問題", used=0, key="test-key", live=True):
     assert at.toggle[0].value is False   # 開關預設關閉
     at.toggle[0].set_value(live)
     at.text_input[0].set_value(question)
-    at.button[0].click().run()
+    submit(at).click().run()
     assert not at.exception, at.exception
     return at
 
@@ -140,4 +145,57 @@ ok("超過上限、缺金鑰、空白問題：0次請求")
 at = ask([], live=False)
 assert not sent and at.session_state["record"] is None and at.session_state["used"] == 0
 ok("未啟用真實API：按送出也是0次請求")
+for dish, recipe in [("海鮮蛋炒飯", "蛋炒飯"), ("蛋炒", "蛋炒飯")]:
+    record = ask([call("make_shopping_list", dish=dish, recipe=recipe, servings=2, have=[]),
+                  answer("insufficient", [])]).session_state["record"]
+    assert record["shopping"] == []
+ok("相似或截短的菜名不產生清單")
+
+record = ask([call("make_shopping_list", dish=" 咖哩 ", recipe="咖哩雞", servings=4, have=[]),
+              answer()]).session_state["record"]
+assert record["shopping"][0]["菜名"] == "咖哩雞" and record["shopping"][0]["人數"] == 4
+ok("別名表：咖哩對到咖哩雞")
+
+record = ask([call("find_recipes", have=["雞蛋", "番茄"]),
+              answer(ids=["r1", "r2", "r3"])]).session_state["record"]
+matches = record["steps"][0]["result"]["matches"]
+assert [m["菜名"] for m in matches] == ["番茄炒蛋", "番茄蛋花湯", "洋蔥炒蛋"]
+assert matches[0]["缺少"] == ["蔥", "鹽", "糖", "油"] and record["stop"] == "answered" and record["requests"] == 2
+assert all(m["text"].startswith(m["菜名"] + "（") for m in matches)
+ok("手邊食材找菜：排序、缺少食材與食譜來源")
+
+for have in (["花椰菜", "蝦子"], ["鹽", "油"]):
+    record = ask([call("find_recipes", have=have), answer("insufficient", [])]).session_state["record"]
+    assert record["steps"][0]["result"]["matches"] == []
+ok("沒有用得上的菜（或只有調味料）回空清單")
+
+record = ask([call("find_recipes", have=["雞蛋"]), call("find_recipes", have=["番茄"]),
+              answer("insufficient", [])]).session_state["record"]
+assert record["steps"][1]["blocked"] == "tool_limit" and sent[-1]["tools"] == []
+ok("第2次找菜擋下")
+
+for bad in ([], "雞蛋", [""], ["蛋"] * 21):
+    assert ask([call("find_recipes", have=bad)]).session_state["record"]["stop"] == "invalid"
+ok("找菜參數不合格就停止")
+
+at = AppTest.from_file(APP, default_timeout=30).run()
+sent.clear()
+next(b for b in at.button if b.label == "冰箱剩食找菜").click().run()
+assert at.text_input[0].value.startswith("我冰箱有雞蛋") and not sent and at.session_state["used"] == 0
+ok("範例按鈕只填入文字，0次請求")
+
+root = Path(APP).parent
+with (root / "data" / "ingredients.csv").open(encoding="utf-8-sig", newline="") as file:
+    rows = list(csv.DictReader(file))
+paragraphs = (root / "data" / "家常食譜.txt").read_text(encoding="utf-8-sig").split("\n\n")
+dishes = {row["recipe"] for row in rows}
+assert len(dishes) == len(paragraphs) == 12
+for paragraph in paragraphs:   # 食譜的材料和份量要和CSV一致
+    name = paragraph.split("（")[0]
+    listed = paragraph.split("材料：")[1].split("。")[0].split("、")
+    expected = [f"{r['ingredient']}{r['amount']}{r['unit']}" for r in rows if r["recipe"] == name]
+    assert [x.replace("冷藏", "") for x in listed] == expected, (name, listed, expected)
+with (root / "data" / "aliases.csv").open(encoding="utf-8-sig", newline="") as file:
+    assert all(row["recipe"] in dishes for row in csv.DictReader(file))
+ok("12道食譜與CSV一致，別名都對得到菜")
 print(f"共{passed}項通過")
