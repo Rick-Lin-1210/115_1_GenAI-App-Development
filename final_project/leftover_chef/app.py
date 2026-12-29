@@ -207,7 +207,9 @@ def same_dish(dish, recipe):
 
 def recipe_source(recipe, record, library):
     """把這道菜的食譜段落登記成來源，回傳{"source_id", "text"}。"""
-    chunk = next(c for c in library["chunks"] if c["text"].startswith(recipe + "（"))
+    chunk = next((c for c in library["chunks"] if c["text"].startswith(recipe + "（")), None)
+    if chunk is None:   # CSV有這道菜、食譜文字檔沒有：停在本題，不讓整頁當掉
+        raise ValueError(f"找不到「{recipe}」的食譜段落")
     return {"source_id": register_source(chunk, record), "text": chunk["text"]}
 
 
@@ -457,8 +459,10 @@ st.caption("用手邊的食材找菜、查保存方式、算還要買什麼。�
 st.session_state.setdefault("library", None)   # 片段與文件向量：第一次查詢時建立向量
 st.session_state.setdefault("used", 0)         # 這個session已送出的請求數（失敗也算）
 st.session_state.setdefault("record", None)    # 最近一題的紀錄
-if st.session_state.library is None:
-    st.session_state.library = {"chunks": load_chunks(APP_DIR / "data"), "vectors": None,
+# 每次重跑都讀一次data/。雲端更新程式時不一定重啟，舊session裡的片段和向量可能是舊資料。
+chunks = load_chunks(APP_DIR / "data")
+if st.session_state.library is None or st.session_state.library["chunks"] != chunks:
+    st.session_state.library = {"chunks": chunks, "vectors": None,
                                 "model": read_setting("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")}
 library = st.session_state.library
 

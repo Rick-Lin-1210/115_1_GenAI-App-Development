@@ -198,4 +198,15 @@ for paragraph in paragraphs:   # 食譜的材料和份量要和CSV一致
 with (root / "data" / "aliases.csv").open(encoding="utf-8-sig", newline="") as file:
     assert all(row["recipe"] in dishes for row in csv.DictReader(file))
 ok("12道食譜與CSV一致，別名都對得到菜")
+# 雲端更新程式時不重啟：舊session裡留著改版前的6道食譜
+at = AppTest.from_file(APP, default_timeout=30).run()
+old = [c for c in at.session_state["library"]["chunks"] if not c["text"].startswith(("番茄蛋花湯（", "洋蔥炒蛋（"))]
+at.session_state["library"] = {"chunks": old, "vectors": [[1.0, 0.0]] * len(old), "model": "m"}
+script[:], os.environ["OPENAI_API_KEY"] = [call("find_recipes", have=["雞蛋", "番茄"]), answer()], "test-key"
+at.toggle[0].set_value(True)
+at.text_input[0].set_value("雞蛋和番茄")
+submit(at).click().run()
+assert not at.exception, at.exception[0].message
+assert at.session_state["record"]["stop"] == "answered"
+ok("資料更新後，舊session會改用新資料")
 print(f"共{passed}項通過")

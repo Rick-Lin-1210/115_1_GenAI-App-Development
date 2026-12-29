@@ -73,7 +73,7 @@
 
 - 依[llm-council](https://github.com/karpathy/llm-council)的三階段（各自回答、匿名互評、主席統整），透過OpenRouter詢問GPT、Gemini、Claude、Grok等模型。
 - 改寫SPEC；老師核可後實作`find_recipes`工具、別名表與精確比對、6道新食譜、範例按鈕、步驟收合。
-- 離線驗證增到24項，全部通過；沒有呼叫OpenAI，改版後尚未做真實API實測。
+- 離線驗證增到25項，全部通過；沒有呼叫OpenAI，改版後尚未做真實API實測。
 - 更新README、驗收表、本紀錄與報告稿。
 
 **我們沒有照單全收的地方**：委員會有編造的數字（相似度分數、用量上限金額）沒有採用；找菜工具是討論時AI另外提出、組員同意後才加入。
