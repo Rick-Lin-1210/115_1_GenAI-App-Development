@@ -56,7 +56,7 @@ python -m streamlit run app.py
 | 項目 | 內容 |
 |---|---|
 | App 網址 | 待填（部署後貼上） |
-| Repo／分支 | 待填／`main` |
+| Repo／分支 | `Rick-Lin-1210/115_1_GenAI-App-Development`／`main` |
 | Main file path | `Midterm Mini-Project/app.py` |
 | Cloud Python 版本 | 待填（Advanced settings 實際選擇） |
 | 老師觀看權限 | 待填（公開或已加入老師） |
@@ -69,7 +69,7 @@ python -m streamlit run app.py
 
 ## 8. 實測／未測項目
 
-- 已測（離線）：空白、超過 6000 字元會提示且 0 次請求（AppTest 程式模擬）。
+- 已測（離線，2026-12-30，AppTest＋假 SDK，0 次真實請求）：空白、超過 6000 字元、缺金鑰、API 關閉皆 0 次請求；拒答、未完成、非 JSON、多欄位、空字串欄不保存結果；「清除結果」可清掉舊結果。
 - 待測：雲端真實 API 正常資料、資訊不足各 1 筆；部署網址可開啟。結果請填入驗收紀錄。
 
 ## 9. 成本與限制
