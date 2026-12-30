@@ -55,13 +55,13 @@ python -m streamlit run app.py
 
 | 項目 | 內容 |
 |---|---|
-| App 網址 | 待填（部署後貼上） |
+| App 網址 | https://1151genai-app-development-geg57aupeoaa2mlsh7ssmq.streamlit.app/ |
 | Repo／分支 | `Rick-Lin-1210/115_1_GenAI-App-Development`／`main` |
 | Main file path | `Midterm Mini-Project/app.py` |
 | Cloud Python 版本 | 待填（Advanced settings 實際選擇） |
-| 老師觀看權限 | 待填（公開或已加入老師） |
+| 老師觀看權限 | 公開，未登入可開啟（2026-12-30 確認） |
 | 套件清單 | Repo 根目錄 `requirements.txt`（streamlit 1.63.0／openai 2.49.0／python-dotenv 1.2.3） |
-| 雲端驗收日期／結果 | 待填 |
+| 雲端驗收日期／結果 | 2026-12-30：正常、資訊不足各 1 筆完成；資訊不足一筆有兩處判讀瑕疵（見驗收紀錄） |
 
 **為什麼 requirements.txt 放在 Repo 根目錄：** 2026-11-11 第一次部署時，requirements.txt 放在 `Midterm Mini-Project/` 內，Cloud 安裝失敗，log 顯示 `Invalid requirement: 'Mini-Project/requirements.txt'`，原因是平台沒有替含空格的路徑加引號。依說明書 3-1「入口同層或 Repo 根目錄」的規定，改用根目錄已有、內容相同的共用清單（比對後未覆蓋）。
 
@@ -70,7 +70,7 @@ python -m streamlit run app.py
 ## 8. 實測／未測項目
 
 - 已測（離線，2026-12-30，AppTest＋假 SDK，0 次真實請求）：空白、超過 6000 字元、缺金鑰、API 關閉皆 0 次請求；拒答、未完成、非 JSON、多欄位、空字串欄不保存結果；「清除結果」可清掉舊結果。
-- 待測：雲端真實 API 正常資料、資訊不足各 1 筆；部署網址可開啟。結果請填入驗收紀錄。
+- 已測（雲端真實 API，2026-12-30）：正常資料欄位與原文一致；資訊不足沒有編造時間、地點、費用，但漏抓活動名稱「迎新烤肉」與「下個月」。截圖在 [evidence/](evidence/)。
 
 ## 9. 成本與限制
 
