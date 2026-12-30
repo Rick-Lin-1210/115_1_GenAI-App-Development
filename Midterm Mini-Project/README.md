@@ -83,4 +83,4 @@ python -m streamlit run app.py
 ## 10. AI 協助說明
 
 - AI（Claude Code）協助：依課程 JSON Schema 起點填入題目、規則、Schema、標籤，撰寫 README 與虛構測試資料。
-- 自己的修改與驗證：待填（例如：調整 prompt 用詞、實際操作雲端並逐欄核對）。
+- 自己的驗證：已核對修正後的兩筆雲端結果，皆正確（2026-12-30）。提示詞修改由 Claude Code 依實測問題執行。
