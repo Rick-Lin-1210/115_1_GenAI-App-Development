@@ -168,6 +168,9 @@ TOOLS = [
 SEARCH = {"top_k": 3, "min_score": 0.2}   # 和第11週App的預設相同
 WHOLE_UNITS = {"顆", "片", "塊", "盒", "包", "根", "瓣"}   # 買不到零點幾個的單位，無條件進位
 SEASONINGS = {"鹽", "糖", "油", "醬油"}   # 只有調味料對得上的菜，不推薦
+# 使用者的說法 → CSV裡的食材。只有問題裡真的出現過，找菜工具才算數
+SPOKEN = {"雞蛋": ["蛋"], "白飯": ["飯"], "豬肉片": ["豬肉", "肉片"], "雞腿肉": ["雞腿", "雞肉"], "番茄": ["蕃茄", "西紅柿"],
+          "蒜頭": ["蒜"], "高麗菜": ["高麗"], "紅蘿蔔": ["胡蘿蔔"], "馬鈴薯": ["洋芋"]}
 
 
 def register_source(chunk, record):
@@ -213,10 +216,16 @@ def recipe_source(recipe, record, library):
     return {"source_id": register_source(chunk, record), "text": chunk["text"]}
 
 
+def mentioned(name, question):
+    """使用者的問題裡有沒有講到這樣食材。擋掉模型把「花椰菜」換成「高麗菜」這類代換。"""
+    return any(word in question for word in [name, *SPOKEN.get(name, [])])
+
+
 def find_recipes(have, record, library):
     """找菜工具：0次API。至少要用上1樣調味料以外的手邊食材；缺的主要食材越少排越前面，
     其次是用得上的食材越多，最後照CSV順序。只比對名稱，不比數量。水不列。"""
-    owned = {name.strip() for name in have}
+    asked = {name.strip() for name in have}
+    owned = {name for name in asked if mentioned(name, record["question"])}
     found = []
     for recipe, data in RECIPES.items():
         names = [name for name, _, _ in data["items"] if name != "水"]
@@ -228,7 +237,7 @@ def find_recipes(have, record, library):
                       {"菜名": recipe, "用得上": used, "缺少": missing}))
     matches = [{**item, **recipe_source(item["菜名"], record, library)}
                for *_, item in sorted(found, key=lambda x: x[:3])[:3]]
-    return {"matches": matches, "對不上": sorted(owned - set(INGREDIENTS))}
+    return {"matches": matches, "對不上": sorted(asked - (owned & set(INGREDIENTS)))}
 
 
 def make_shopping_list(recipe, servings, have, record, library):

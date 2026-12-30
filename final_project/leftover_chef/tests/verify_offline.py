@@ -158,7 +158,7 @@ assert record["shopping"][0]["菜名"] == "咖哩雞" and record["shopping"][0][
 ok("別名表：咖哩對到咖哩雞")
 
 record = ask([call("find_recipes", have=["雞蛋", "番茄"]),
-              answer(ids=["r1", "r2", "r3"])]).session_state["record"]
+              answer(ids=["r1", "r2", "r3"])], question="我有雞蛋和番茄").session_state["record"]
 matches = record["steps"][0]["result"]["matches"]
 assert [m["菜名"] for m in matches] == ["番茄炒蛋", "番茄蛋花湯", "洋蔥炒蛋"]
 assert matches[0]["缺少"] == ["蔥", "鹽", "糖", "油"] and record["stop"] == "answered" and record["requests"] == 2
@@ -205,7 +205,7 @@ old = [c for c in at.session_state["library"]["chunks"] if not c["text"].startsw
 at.session_state["library"] = {"chunks": old, "vectors": [[1.0, 0.0]] * len(old), "model": "m"}
 script[:], os.environ["OPENAI_API_KEY"] = [call("find_recipes", have=["雞蛋", "番茄"]), answer()], "test-key"
 at.toggle[0].set_value(True)
-at.text_input[0].set_value("雞蛋和番茄")
+at.text_input[0].set_value("雞蛋和番茄")  # 舊session
 submit(at).click().run()
 assert not at.exception, at.exception[0].message
 assert at.session_state["record"]["stop"] == "answered"
@@ -252,4 +252,8 @@ script[:] = [openai.APITimeoutError(request=httpx.Request("POST", "https://examp
 gen_buttons(at)[0].click().run()
 assert any("逾時" in e.value for e in at.error) and at.session_state["used"] == 3
 ok("拒絕產生或API失敗顯示訊息，不重試")
+record = ask([call("find_recipes", have=["高麗菜"]), answer("insufficient", [], can_generate=True)],
+             question="我只有花椰菜和蝦子，可以做什麼？").session_state["record"]
+assert record["steps"][0]["result"] == {"matches": [], "對不上": ["高麗菜"]}
+ok("模型把花椰菜換成高麗菜時，程式不採用")
 print(f"共{passed}項通過")
