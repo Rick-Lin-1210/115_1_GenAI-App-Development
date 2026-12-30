@@ -58,7 +58,7 @@ python -m streamlit run app.py
 | App 網址 | https://1151genai-app-development-geg57aupeoaa2mlsh7ssmq.streamlit.app/ |
 | Repo／分支 | `Rick-Lin-1210/115_1_GenAI-App-Development`／`main` |
 | Main file path | `Midterm Mini-Project/app.py` |
-| Cloud Python 版本 | 待填（Advanced settings 實際選擇） |
+| Cloud Python 版本 | 3.14 |
 | 老師觀看權限 | 公開，未登入可開啟（2026-12-30 確認） |
 | 套件清單 | Repo 根目錄 `requirements.txt`（streamlit 1.63.0／openai 2.49.0／python-dotenv 1.2.3） |
 | 雲端驗收日期／結果 | 2026-12-30：正常、資訊不足各 1 筆；第一次發現判讀瑕疵，修改提示詞後重測通過（見驗收紀錄） |
